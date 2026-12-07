@@ -21,6 +21,28 @@ const (
 	DefaultPythonAgentBasePath = "/opt/otel-python-agent"
 )
 
+// NodeOtelExtensionsRegisterPath returns the register entry point of
+// @middleware.io/otel-extensions under the Node.js agent's node_modules, or ""
+// when the package is not installed there. The register is a drop-in for the
+// upstream auto-instrumentations-node register that also records
+// exception.stack_details and vcs.* attributes. It uses the
+// @opentelemetry/sdk-node and auto-instrumentations-node packages that sit
+// next to it.
+func NodeOtelExtensionsRegisterPath(basePath string) string {
+	if basePath == "" {
+		basePath = DefaultNodeAgentBasePath
+	}
+	p := filepath.Join(nodeOtelExtensionsDir(basePath), "build", "register.js")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
+func nodeOtelExtensionsDir(basePath string) string {
+	return filepath.Join(basePath, "node_modules", "@middleware.io", "otel-extensions")
+}
+
 // ValidateNodeAgent checks whether the OpenTelemetry Node.js
 // auto-instrumentation agent is present and ready to be used.
 func ValidateNodeAgent(basePath string) NodeAgentStatus {
@@ -90,6 +112,17 @@ func ValidateNodeAgent(basePath string) NodeAgentStatus {
 		status.Errors = append(status.Errors,
 			fmt.Sprintf("missing required node_modules: %v", status.MissingDeps))
 	}
+
+	// 4. Optional: @middleware.io/otel-extensions. When present, the drop-in
+	//    loads its register instead of the upstream one. Its absence is not an
+	//    error: services then use the upstream register.
+	if NodeOtelExtensionsRegisterPath(basePath) != "" {
+		status.OtelExtensionsFound = true
+		if ver, err := readPackageVersion(filepath.Join(nodeOtelExtensionsDir(basePath), "package.json")); err == nil {
+			status.OtelExtensionsVersion = ver
+		}
+	}
+
 	if len(status.Errors) > 0 {
 		status.Ready = false
 	}

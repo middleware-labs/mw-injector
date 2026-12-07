@@ -31,13 +31,9 @@ func NewSystemdDropin(cleanName string) (*SystemdDropin, error) {
 	}, nil
 }
 
-func (d *SystemdDropin) applySystemdDropIn() error {
-	if err := d.validate(); err != nil {
-		return fmt.Errorf("invalid drop-in config: %w", err)
-	}
-
-	content := fmt.Sprintf(`[Service]
-Environment="LD_PRELOAD=%s"
+// commonDropInEnv is the environment every LD_PRELOAD drop-in sets.
+func (d *SystemdDropin) commonDropInEnv() string {
+	return fmt.Sprintf(`Environment="LD_PRELOAD=%s"
 Environment="OTEL_SERVICE_NAME=%s"
 Environment="OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:9319"
 Environment="OTEL_EXPORTER_OTLP_PROTOCOL=grpc"
@@ -45,37 +41,29 @@ Environment="OTEL_EXPORTER_OTLP_PROTOCOL=grpc"
 		shellescape(d.LdPreload),
 		shellescape(d.ServiceName),
 	)
-
-	dropInDir := fmt.Sprintf("/etc/systemd/system/%s.service.d", d.ServiceName)
-	if err := os.MkdirAll(dropInDir, 0755); err != nil {
-		return fmt.Errorf("failed to create drop-in dir: %w", err)
-	}
-
-	// 3. Write File
-	filename := filepath.Join(dropInDir, "middleware-otel.conf")
-	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
-		return fmt.Errorf("failed to write drop-in file: %w", err)
-	}
-
-	// 4. Reload Daemon
-	if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
-		return fmt.Errorf("daemon-reload failed: %s: %w", string(out), err)
-	}
-
-	// 5. Restart Service
-	if out, err := exec.Command("systemctl", "restart", "--no-block", fmt.Sprintf("%s", d.ServiceName)).CombinedOutput(); err != nil {
-		return fmt.Errorf("service restart failed: %s: %w", string(out), err)
-	}
-
-	return nil
 }
 
-func (d *SystemdDropin) applySystemdDropInPython() error {
-	if err := d.validate(); err != nil {
-		return fmt.Errorf("invalid drop-in config: %w", err)
-	}
+// javaDropInContent is the drop-in for Java: the common environment only.
+func (d *SystemdDropin) javaDropInContent() string {
+	return "[Service]\n" + d.commonDropInEnv()
+}
 
-	content := fmt.Sprintf(`[Service]
+// nodeDropInContent is the drop-in for Node.js. When nodeAgentPath is set, it
+// overrides the injector's nodejs_auto_instrumentation_agent_path, so the
+// injector adds `--require <nodeAgentPath>` to NODE_OPTIONS instead of the
+// path from /etc/opentelemetry/injector/conf.d/nodejs.conf.
+func (d *SystemdDropin) nodeDropInContent(nodeAgentPath string) string {
+	content := "[Service]\n" + d.commonDropInEnv()
+	if nodeAgentPath != "" {
+		content += fmt.Sprintf("Environment=\"NODEJS_AUTO_INSTRUMENTATION_AGENT_PATH=%s\"\n",
+			shellescape(nodeAgentPath))
+	}
+	return content
+}
+
+// pythonDropInContent is the drop-in for Python, which uses HTTP exporters.
+func (d *SystemdDropin) pythonDropInContent() string {
+	return fmt.Sprintf(`[Service]
 Environment="LD_PRELOAD=%s"
 Environment="PYTHON_AUTO_INSTRUMENTATION_AGENT_PATH_PREFIX=%s"
 Environment="OTEL_SERVICE_NAME=%s"
@@ -89,24 +77,56 @@ Environment="OTEL_LOGS_EXPORTER=otlp_proto_http"
 		shellescape(DefaultPythonAgentBasePath),
 		shellescape(d.ServiceName),
 	)
+}
 
+// applySystemdDropIn writes the Java drop-in and restarts the unit.
+func (d *SystemdDropin) applySystemdDropIn() error {
+	if err := d.validate(); err != nil {
+		return fmt.Errorf("invalid drop-in config: %w", err)
+	}
+	return d.writeDropInAndRestart(d.javaDropInContent())
+}
+
+// applySystemdDropInNode writes the Node.js drop-in and restarts the unit.
+// It loads the @middleware.io/otel-extensions register when that package is
+// installed next to the Node.js agent, and the injector's default register
+// otherwise.
+func (d *SystemdDropin) applySystemdDropInNode() error {
+	if err := d.validate(); err != nil {
+		return fmt.Errorf("invalid drop-in config: %w", err)
+	}
+	nodeAgentPath := NodeOtelExtensionsRegisterPath(DefaultNodeAgentBasePath)
+	if err := validateDropInValue("NodeAgentPath", nodeAgentPath); err != nil {
+		return fmt.Errorf("invalid drop-in config: %w", err)
+	}
+	return d.writeDropInAndRestart(d.nodeDropInContent(nodeAgentPath))
+}
+
+// applySystemdDropInPython writes the Python drop-in and restarts the unit.
+func (d *SystemdDropin) applySystemdDropInPython() error {
+	if err := d.validate(); err != nil {
+		return fmt.Errorf("invalid drop-in config: %w", err)
+	}
+	return d.writeDropInAndRestart(d.pythonDropInContent())
+}
+
+// writeDropInAndRestart writes content to the unit's middleware-otel.conf,
+// reloads systemd and restarts the unit.
+func (d *SystemdDropin) writeDropInAndRestart(content string) error {
 	dropInDir := fmt.Sprintf("/etc/systemd/system/%s.service.d", d.ServiceName)
 	if err := os.MkdirAll(dropInDir, 0755); err != nil {
 		return fmt.Errorf("failed to create drop-in dir: %w", err)
 	}
 
-	// 3. Write File
 	filename := filepath.Join(dropInDir, "middleware-otel.conf")
 	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
 		return fmt.Errorf("failed to write drop-in file: %w", err)
 	}
 
-	// 4. Reload Daemon
 	if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
 		return fmt.Errorf("daemon-reload failed: %s: %w", string(out), err)
 	}
 
-	// 5. Restart Service
 	if out, err := exec.Command("systemctl", "restart", "--no-block", d.ServiceName).CombinedOutput(); err != nil {
 		return fmt.Errorf("service restart failed: %s: %w", string(out), err)
 	}
@@ -122,17 +142,18 @@ func (d *SystemdDropin) validate() error {
 		}
 	}
 
-	forbidden := []string{"\n", "\r", "\""}
-	fields := map[string]string{
-		"ServiceName": d.ServiceName,
-		"LdPreload":   d.LdPreload,
+	if err := validateDropInValue("ServiceName", d.ServiceName); err != nil {
+		return err
 	}
+	return validateDropInValue("LdPreload", d.LdPreload)
+}
 
-	for name, value := range fields {
-		for _, char := range forbidden {
-			if strings.Contains(value, char) {
-				return fmt.Errorf("%s contains forbidden character: %q", name, char)
-			}
+// validateDropInValue rejects characters that would break out of an
+// Environment="KEY=value" line.
+func validateDropInValue(name, value string) error {
+	for _, char := range []string{"\n", "\r", "\""} {
+		if strings.Contains(value, char) {
+			return fmt.Errorf("%s contains forbidden character: %q", name, char)
 		}
 	}
 	return nil

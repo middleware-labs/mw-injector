@@ -15,7 +15,10 @@ import (
 // After writing, systemd is reloaded and the service restarted.
 //
 // Language differences:
-//   - Java/Node: LD_PRELOAD with libotelinject.so (applySystemdDropIn)
+//   - Java: LD_PRELOAD with libotelinject.so (applySystemdDropIn)
+//   - Node: LD_PRELOAD, plus NODEJS_AUTO_INSTRUMENTATION_AGENT_PATH pointing
+//     at the @middleware.io/otel-extensions register when it is installed
+//     (applySystemdDropInNode)
 //   - Python: LD_PRELOAD + PYTHON_AUTO_INSTRUMENTATION_AGENT_PATH_PREFIX
 //     and HTTP-based exporters (applySystemdDropInPython)
 type SystemdDropinStrategy struct{}
@@ -40,6 +43,7 @@ func (s *SystemdDropinStrategy) CanHandle(service discovery.ServiceSetting) bool
 // language. Each language has its own asset layout:
 //   - Java: javaagent.jar + libotelinject.so
 //   - Node: register.js + node_modules + libotelinject.so
+//     (@middleware.io/otel-extensions is optional)
 //   - Python: sitecustomize.py + opentelemetry libs + libotelinject.so
 func (s *SystemdDropinStrategy) ValidateAssets(lang discovery.Language, baseDir string) error {
 	meta, ok := languageMeta[lang]

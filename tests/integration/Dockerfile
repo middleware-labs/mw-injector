@@ -42,6 +42,13 @@ RUN mkdir -p /usr/lib/opentelemetry/nodejs/node_modules/@opentelemetry/auto-inst
     echo '{"name":"@opentelemetry/auto-instrumentations-node","version":"0.99.0"}' > \
       /usr/lib/opentelemetry/nodejs/node_modules/@opentelemetry/auto-instrumentations-node/package.json
 
+# Optional @middleware.io/otel-extensions next to the Node.js agent: the Node
+# drop-in then sets NODEJS_AUTO_INSTRUMENTATION_AGENT_PATH to its register.
+RUN mkdir -p /usr/lib/opentelemetry/nodejs/node_modules/@middleware.io/otel-extensions/build && \
+    touch /usr/lib/opentelemetry/nodejs/node_modules/@middleware.io/otel-extensions/build/register.js && \
+    echo '{"name":"@middleware.io/otel-extensions","version":"0.6.0"}' > \
+      /usr/lib/opentelemetry/nodejs/node_modules/@middleware.io/otel-extensions/package.json
+
 # Stub agent assets for Python (ValidatePythonAgent checks these paths)
 # Ubuntu 22.04 uses glibc, so the flavor directory is "glibc"
 RUN mkdir -p /opt/otel-python-agent/glibc/opentelemetry && \

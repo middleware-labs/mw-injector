@@ -22,7 +22,7 @@ type LanguageMeta struct {
 	ValidateAgent func(baseDir string) error
 
 	// InstrumentDropin applies the language-specific systemd drop-in. Python
-	// needs extra env vars; Java and Node use the same LD_PRELOAD drop-in.
+	// needs extra env vars; Node may override the injector's register path.
 	InstrumentDropin func(dropIn *SystemdDropin) error
 
 	// CustomizeOBISelector allows a language to add extra fields to the OBI
@@ -58,7 +58,7 @@ var languageMeta = map[discovery.Language]LanguageMeta{
 			}
 			return nil
 		},
-		InstrumentDropin: func(d *SystemdDropin) error { return d.applySystemdDropIn() },
+		InstrumentDropin: func(d *SystemdDropin) error { return d.applySystemdDropInNode() },
 	},
 	discovery.LangPython: {
 		OBISemconvName:        "python",

@@ -13,6 +13,8 @@ type NodeAgentStatus struct {
 	InjectorSharedObjectFound bool     `json:"libotelinject.so_found"`
 	RegisterJSFound           bool     `json:"register_js_found"`
 	PackageVersion            string   `json:"package_version,omitempty"`
+	OtelExtensionsFound       bool     `json:"otel_extensions_found"`
+	OtelExtensionsVersion     string   `json:"otel_extensions_version,omitempty"`
 	MissingDeps               []string `json:"missing_deps,omitempty"`
 	Errors                    []string `json:"errors,omitempty"`
 }
@@ -40,7 +42,7 @@ func NewNodeSystemdInjectorWithLogger(logger *slog.Logger) (*NodeSystemdInjector
 	ret.base = baseSystemdInjector{
 		langName:    "node",
 		procs:       ret.NodeProcs,
-		applyDropIn: (*SystemdDropin).applySystemdDropIn,
+		applyDropIn: (*SystemdDropin).applySystemdDropInNode,
 		ready:       func() bool { return ret.Status.Ready },
 	}
 	ret.ValidateAssets("")

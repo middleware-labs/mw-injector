@@ -133,6 +133,7 @@ The process is functionally `sleep 3600` (stays alive for an hour), but the kern
 | Fake Python binary | `/usr/local/bin/python3` (copy of sleep) |
 | Java agent stub | `/usr/lib/opentelemetry/jvm/javaagent.jar` (empty) |
 | Node agent stubs | `/usr/lib/opentelemetry/nodejs/node_modules/...` (empty dirs/files) |
+| otel-extensions stub | `/usr/lib/opentelemetry/nodejs/node_modules/@middleware.io/otel-extensions/build/register.js` (empty), so the Node drop-in sets `NODEJS_AUTO_INSTRUMENTATION_AGENT_PATH` |
 | Python agent stubs | `/opt/otel-python-agent/glibc/sitecustomize.py` (empty) |
 | Shared library stub | `/usr/lib/opentelemetry/libotelinject.so` (empty) |
 | OBI binary stub | `/usr/local/bin/obi` (copy of sleep) |
