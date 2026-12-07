@@ -140,6 +140,8 @@ func TestE2E_InstrumentUnit_Node(t *testing.T) {
 		`OTEL_SERVICE_NAME=test-node`,
 		`OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:9319`,
 		`OTEL_EXPORTER_OTLP_PROTOCOL=grpc`,
+		// The integration image installs @middleware.io/otel-extensions.
+		`NODEJS_AUTO_INSTRUMENTATION_AGENT_PATH=/usr/lib/opentelemetry/nodejs/node_modules/@middleware.io/otel-extensions/build/register.js`,
 	}
 	for _, want := range expected {
 		if !strings.Contains(content, want) {
