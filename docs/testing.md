@@ -166,7 +166,6 @@ The process is functionally `sleep 3600` (stays alive for an hour), but the kern
 |----------|------|---------|-------------|
 | Unit Tests | `.github/workflows/unit-test.yml` | PR to master | `go vet ./...` + `go test ./...` |
 | Integration Tests | `.github/workflows/integration-test.yml` | PR to master | `tests/integration/run.sh` (Docker e2e) |
-| PR Agent | `.github/workflows/pr-agent.yml` | PR events | Gemini AI code review |
 
 ## Adding New Tests
 
